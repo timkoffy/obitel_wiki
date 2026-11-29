@@ -157,6 +157,24 @@
         .block-controls button:disabled:hover {
             background: var(--text);
         }
+        .block-controls .block-delete {
+            background: #cc0000;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .block-controls .block-delete:hover {
+            background: #a30000;
+        }
+        .block-controls .block-delete svg {
+            width: 16px;
+            height: 16px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
 
         .img-previews { margin-top: 8px; }
         .img-preview {
@@ -646,6 +664,9 @@
                     <input type="file" accept="image/*" onchange="uploadInlineImage(this)">
                 </div>
                 <div class="block-controls">
+                    <button type="button" class="block-delete" title="Удалить блок" aria-label="Удалить блок">
+                        <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
+                    </button>
                     <button type="button" class="block-add" title="Добавить блок ниже">+</button>
                     <button type="button" class="block-down" title="Переместить блок вниз">↓</button>
                     <button type="button" class="block-up" title="Переместить блок вверх">↑</button>
@@ -670,6 +691,16 @@
                 renderPreviews(blockDiv);
             });
 
+            blockDiv.querySelector('.block-delete').addEventListener('click', function () {
+                blockDiv.remove();
+                // если удалили последний блок, оставляем пустой редактор,
+                // чтобы было куда добавлять новый (кнопка "+" есть только у блоков)
+                if (!document.querySelector('#blocks-container .block-edit')) {
+                    createBlockEditor();
+                } else {
+                    updateBlockControls();
+                }
+            });
             blockDiv.querySelector('.block-add').addEventListener('click', function () {
                 const newBlock = createBlockEditor({}, blockDiv);
                 newBlock.querySelector('.block-heading').focus();
