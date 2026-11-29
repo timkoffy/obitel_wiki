@@ -75,6 +75,117 @@
             text-align: center;
         }
 
+        /* ===== КАРУСЕЛЬ ===== */
+        .block-body figure.carousel {
+            margin: 25px 0;
+            text-align: center;
+        }
+        .carousel-dots {
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+            margin-bottom: 12px;
+            min-height: 10px;
+        }
+        .carousel-dot {
+            width: 10px;
+            height: 10px;
+            min-width: 10px;
+            border-radius: 50%;
+            background: #ccc;
+            border: none;
+            padding: 0;
+            cursor: pointer;
+            transition: background 0.15s;
+            box-sizing: border-box;
+        }
+        .carousel-dot:hover { background: #999; }
+        .carousel-dot.active { background: #333; }
+
+        .carousel-viewport {
+            position: relative;
+            overflow: hidden;
+            width: 100%;
+        }
+        .carousel-track {
+            display: flex;
+            align-items: stretch;
+            transition: transform 0.3s ease;
+            will-change: transform;
+        }
+        .carousel-slide {
+            flex: 0 0 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .carousel-slide.fade-left,
+        .carousel-slide.fade-right {
+            cursor: pointer;
+        }
+        /* перебиваем стили .block-body img для картинок в карусели */
+        .block-body .carousel-slide img {
+            width: 100%;
+            max-width: 100%;
+            height: auto;
+            display: block;
+            margin: 0;
+            border: 1px solid var(--border);
+            background: #fafafa;
+            padding: 5px;
+            box-sizing: border-box;
+        }
+        /* градиентное «угасание» боковых картинок */
+        .carousel-slide.fade-left img {
+            -webkit-mask-image: linear-gradient(to right, transparent 50%, #000 100%);
+                    mask-image: linear-gradient(to right, transparent 50%, #000 100%);
+        }
+        .carousel-slide.fade-right img {
+            -webkit-mask-image: linear-gradient(to right, #000 0%, transparent 50%);
+                    mask-image: linear-gradient(to right, #000 0%, transparent 50%);
+        }
+
+        .carousel-arrow {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: rgba(0,0,0,0.45);
+            color: #fff;
+            border: none;
+            cursor: pointer;
+            z-index: 3;
+            font-size: 1.4em;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            line-height: 1;
+            transition: background 0.15s;
+            box-sizing: border-box;
+        }
+        .carousel-arrow:hover { background: rgba(0,0,0,0.8); }
+        .carousel-arrow:disabled {
+            opacity: 0.3;
+            cursor: default;
+            pointer-events: none;
+        }
+        .carousel-arrow:disabled:hover { background: rgba(0,0,0,0.45); }
+        .carousel-prev { left: 15%; }
+        .carousel-next { right: 15%; }
+
+        .carousel-caption {
+            font-size: 0.9rem;
+            font-style: italic;
+            color: #555;
+            margin-top: 8px;
+            text-align: center;
+            min-height: 1.2em;
+        }
+        /* ===== /КАРУСЕЛЬ ===== */
+
         /* блок для редакторов */
         .editors-section {
             margin-top: 60px;
@@ -447,21 +558,182 @@
             breaks: true // переносы строк как <br>
         });
 
+        // ===================== КАРУСЕЛЬ =====================
+
+        // регулярка для «строки с одной картинкой»
+        const IMG_LINE = /^[ \t]*!\[([^\]]*)\]\(([^)\s]+)(?:\s+["']([^"']*)["'])?\)[ \t]*$/;
+
+        // вытаскиваем подряд идущие картинки (без пустой строки) и заменяем на плейсхолдеры
+        function extractCarousels(markdown) {
+            const carousels = [];
+            const lines = markdown.split('\n');
+            const out = [];
+            let i = 0;
+            while (i < lines.length) {
+                if (IMG_LINE.test(lines[i])) {
+                    const start = i;
+                    const imgs = [];
+                    while (i < lines.length) {
+                        const m = lines[i].match(IMG_LINE);
+                        if (!m) break;
+                        imgs.push({ alt: m[1] || '', url: m[2], title: m[3] || '' });
+                        i++;
+                    }
+                    if (imgs.length >= 2) {
+                        const idx = carousels.length;
+                        carousels.push(imgs);
+                        // добавляем пустые строки вокруг, чтобы плейсхолдер стал отдельным абзацем
+                        out.push('');
+                        out.push(`%%CAROUSEL_${idx}%%`);
+                        out.push('');
+                    } else {
+                        // одна картинка — оставляем как есть
+                        for (let k = start; k < i; k++) out.push(lines[k]);
+                    }
+                } else {
+                    out.push(lines[i]);
+                    i++;
+                }
+            }
+            return { text: out.join('\n'), carousels };
+        }
+
+        function escapeHtml(s) {
+            return String(s == null ? '' : s)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        // собираем HTML карусели
+        function buildCarouselHtml(images) {
+            const dots = images.map((_, i) =>
+                `<button type="button" class="carousel-dot${i === 0 ? ' active' : ''}" aria-label="Слайд ${i + 1}"></button>`
+            ).join('');
+
+            const slides = images.map((img) => {
+                const t = img.title ? ` title="${escapeHtml(img.title)}"` : '';
+                return `<div class="carousel-slide">` +
+                           `<img src="${escapeHtml(img.url)}" alt="${escapeHtml(img.alt)}"${t}>` +
+                       `</div>`;
+            }).join('');
+
+            const firstCaption = images[0].alt || '';
+
+            const html =
+                `<figure class="carousel">` +
+                    `<div class="carousel-dots">${dots}</div>` +
+                    `<div class="carousel-viewport">` +
+                        `<div class="carousel-track">${slides}</div>` +
+                        `<button type="button" class="carousel-arrow carousel-prev" aria-label="Предыдущая">‹</button>` +
+                        `<button type="button" class="carousel-arrow carousel-next" aria-label="Следующая">›</button>` +
+                    `</div>` +
+                    `<figcaption class="carousel-caption">${escapeHtml(firstCaption)}</figcaption>` +
+                `</figure>`;
+
+            return DOMPurify.sanitize(html);
+        }
+
+        // инициализация всех каруселей внутри контейнера
+        function initCarousels(root) {
+            root.querySelectorAll('.carousel').forEach(carousel => {
+                if (carousel.dataset.initialized) return;
+                carousel.dataset.initialized = '1';
+
+                const viewport = carousel.querySelector('.carousel-viewport');
+                const track = carousel.querySelector('.carousel-track');
+                const slides = Array.from(carousel.querySelectorAll('.carousel-slide'));
+                const dots = Array.from(carousel.querySelectorAll('.carousel-dot'));
+                const prevBtn = carousel.querySelector('.carousel-prev');
+                const nextBtn = carousel.querySelector('.carousel-next');
+                const caption = carousel.querySelector('.carousel-caption');
+                const total = slides.length;
+                let active = 0;
+
+                function updateTransform() {
+                    // W — ширина viewport (100% блока)
+                    // каждая карточка — 50% W, чтобы активная была по центру:
+                    // translateX = W * (0.25 - 0.5 * active)
+                    const W = viewport.clientWidth;
+                    const T = W * (0.25 - 0.5 * active);
+                    track.style.transform = `translateX(${T}px)`;
+                }
+
+                function updateMasks() {
+                    slides.forEach((slide, i) => {
+                        slide.classList.remove('fade-left', 'fade-right');
+                        if (i < active) slide.classList.add('fade-left');
+                        else if (i > active) slide.classList.add('fade-right');
+                    });
+                }
+
+                function updateCaption() {
+                    const img = slides[active].querySelector('img');
+                    const alt = img ? (img.alt || '') : '';
+                    caption.textContent = alt;
+                    caption.style.display = alt ? '' : 'none';
+                }
+
+                function updateButtons() {
+                    prevBtn.disabled = active === 0;
+                    nextBtn.disabled = active === total - 1;
+                }
+
+                function updateDots() {
+                    dots.forEach((d, i) => d.classList.toggle('active', i === active));
+                }
+
+                function update() {
+                    updateTransform();
+                    updateMasks();
+                    updateCaption();
+                    updateButtons();
+                    updateDots();
+                }
+
+                function go(newActive) {
+                    const clamped = Math.max(0, Math.min(total - 1, newActive));
+                    if (clamped === active) return;
+                    active = clamped;
+                    update();
+                }
+
+                prevBtn.addEventListener('click', () => go(active - 1));
+                nextBtn.addEventListener('click', () => go(active + 1));
+                dots.forEach((d, i) => d.addEventListener('click', () => go(i)));
+
+                // клик по боковой картинке = навигация
+                slides.forEach((slide, i) => {
+                    slide.addEventListener('click', () => {
+                        if (i === active - 1 || i === active + 1) go(i);
+                    });
+                });
+
+                // следим за шириной viewport (ресайз окна, изменение контейнера)
+                if (window.ResizeObserver) {
+                    const ro = new ResizeObserver(() => updateTransform());
+                    ro.observe(viewport);
+                } else {
+                    window.addEventListener('resize', updateTransform);
+                }
+
+                // первичная отрисовка — до paint
+                update();
+            });
+        }
+
         // подгоняем высоту textarea под контент
         function autoResize(textarea) {
-            // запоминаем текущую позицию скролла страницы
             const scrollY = window.scrollY;
 
-            // сбрасываем высоту в 'auto' только если текст удаляют, чтобы поле могло сжаться;
-            // если текст добавляют, сбрасывать не нужно - это вызывает прыжок страницы
             if (textarea.scrollHeight < textarea.offsetHeight || textarea.value === '') {
                 textarea.style.height = 'auto';
             }
 
-            // устанавливаем новую высоту
             textarea.style.height = (textarea.scrollHeight + 2) + 'px';
 
-            // возвращаем скролл на место, чтобы страница не прыгала
             window.scrollTo(0, scrollY);
         }
 
@@ -508,32 +780,54 @@
             document.getElementById('art-date').innerText = formattedDate;
 
             const blocksDiv = document.getElementById('art-blocks');
-            blocksDiv.innerHTML = '';
 
-            art.blocks.sort((a,b) => a.order - b.order).forEach(block => {
+            // собираем всё в одну строку и ставим один раз (чтобы не перепарсивать DOM N раз)
+            let fullHtml = '';
+
+            art.blocks.sort((a, b) => a.order - b.order).forEach(block => {
                 let html = `<div class="block">`;
                 if (block.heading) html += `<h2>${block.heading}</h2>`;
                 if (block.body) {
-                    // 1. заменяем ведущие пробелы и табы в начале каждой строки на &nbsp;
-                    let safeBody = block.body.replace(/^[ \t]+/gm, (match) => {
-                        // табы меняем на 4 пробела, а затем все пробелы на &nbsp;
+                    // 1. вытаскиваем карусели (подряд идущие картинки без пустых строк)
+                    const { text: processedBody, carousels } = extractCarousels(block.body);
+
+                    // 2. заменяем ведущие пробелы и табы в начале каждой строки на &nbsp;
+                    let safeBody = processedBody.replace(/^[ \t]+/gm, (match) => {
                         return match.replace(/\t/g, '    ').replace(/ /g, '&nbsp;');
                     });
 
-                    // 2. парсим markdown
+                    // 3. парсим markdown
                     let rawHtml = marked.parse(safeBody);
 
-                    // 3. возвращаем неразрывные пробелы (marked превращает & в &amp;)
+                    // 4. возвращаем неразрывные пробелы (marked превращает & в &amp;)
                     rawHtml = rawHtml.replace(/&amp;nbsp;/g, '&nbsp;');
 
-                    // 4. очищаем от XSS
-                    const cleanHtml = DOMPurify.sanitize(rawHtml);
+                    // 5. очищаем от XSS
+                    let cleanHtml = DOMPurify.sanitize(rawHtml);
+
+                    // 6. подставляем HTML каруселей вместо плейсхолдеров
+                    carousels.forEach((imgs, idx) => {
+                        const carouselHtml = buildCarouselHtml(imgs);
+                        const ph = `%%CAROUSEL_${idx}%%`;
+                        // сначала вариант, обёрнутый в <p>
+                        cleanHtml = cleanHtml.replace(
+                            new RegExp(`<p>\\s*${ph}\\s*</p>`, 'g'),
+                            () => carouselHtml
+                        );
+                        // на всякий случай — «голый» плейсхолдер
+                        cleanHtml = cleanHtml.split(ph).join(carouselHtml);
+                    });
 
                     html += `<div class="block-body">${cleanHtml}</div>`;
                 }
                 html += `</div>`;
-                blocksDiv.innerHTML += html;
+                fullHtml += html;
             });
+
+            blocksDiv.innerHTML = fullHtml;
+
+            // инициализируем карусели после вставки в DOM
+            initCarousels(blocksDiv);
 
             // показываем кнопки редактирования и удаления, если пользователь авторизован
             const editBtn = document.getElementById('edit-btn');
@@ -836,11 +1130,9 @@
             } catch (err) {
                 alert("Не удалось загрузить картинку: " + err.message);
             } finally {
-                // сбрасываем значение input, чтобы можно было выбрать этот же файл снова,
-                // и включаем его обратно
                 inputElement.value = '';
                 inputElement.disabled = false;
-                statusSpan.innerText = ''; // очищаем индикатор
+                statusSpan.innerText = '';
             }
         }
 
@@ -889,7 +1181,6 @@
         async function deleteCurrentArticle() {
             if (!currentArticleId) return;
 
-            // спрашиваем подтверждение
             if (!confirm("Вы уверены, что хотите удалить эту статью? Все картинки также будут удалены. Это действие нельзя отменить.")) {
                 return;
             }
@@ -900,7 +1191,7 @@
 
             if (res.ok) {
                 alert("Статья успешно удалена.");
-                showList(); // возвращаемся к списку статей
+                showList();
             } else {
                 const err = await res.json();
                 alert("Ошибка при удалении: " + (err.error || "Неизвестная ошибка"));
