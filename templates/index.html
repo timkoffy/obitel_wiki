@@ -135,6 +135,29 @@
         }
         .btn-row { display: flex; gap: 10px; margin-top: 10px; }
 
+        /* кнопки управления блоком */
+        .block-controls {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px dashed var(--border);
+        }
+        .block-controls button {
+            margin: 0;
+            padding: 4px 12px;
+            min-width: 38px;
+            line-height: 1.2;
+        }
+        .block-controls button:disabled {
+            opacity: 0.35;
+            cursor: default;
+        }
+        .block-controls button:disabled:hover {
+            background: var(--text);
+        }
+
         .img-previews { margin-top: 8px; }
         .img-preview {
             border: 1px dashed var(--border);
@@ -314,7 +337,6 @@
         <div id="blocks-container"></div>
         
         <div class="btn-row">
-            <button onclick="addBlock()">+ Добавить блок</button>
             <button onclick="submitArticle()" style="background: #0055cc;">Сохранить статью</button>
             <button onclick="cancelCreate()" style="background: #666;">Отмена</button>
         </div>
@@ -611,8 +633,8 @@
             }
         }
 
-        // создаем редактор блока
-        function createBlockEditor(block = {}) {
+        // создаем редактор блока (afterElement - вставить сразу после этого блока)
+        function createBlockEditor(block = {}, afterElement = null) {
             const blockDiv = document.createElement('div');
             blockDiv.className = 'block-edit';
             blockDiv.innerHTML = `
@@ -622,6 +644,11 @@
                 <div class="upload-row">
                     <span>Вставить картинку:</span>
                     <input type="file" accept="image/*" onchange="uploadInlineImage(this)">
+                </div>
+                <div class="block-controls">
+                    <button type="button" class="block-add" title="Добавить блок ниже">+</button>
+                    <button type="button" class="block-down" title="Переместить блок вниз">↓</button>
+                    <button type="button" class="block-up" title="Переместить блок вверх">↑</button>
                 </div>
             `;
             // значения через .value - без проблем с кавычками и HTML в тексте
@@ -643,13 +670,50 @@
                 renderPreviews(blockDiv);
             });
 
-            document.getElementById('blocks-container').appendChild(blockDiv);
+            blockDiv.querySelector('.block-add').addEventListener('click', function () {
+                const newBlock = createBlockEditor({}, blockDiv);
+                newBlock.querySelector('.block-heading').focus();
+            });
+            blockDiv.querySelector('.block-down').addEventListener('click', function () {
+                moveBlock(blockDiv, 1);
+            });
+            blockDiv.querySelector('.block-up').addEventListener('click', function () {
+                moveBlock(blockDiv, -1);
+            });
+
+            const container = document.getElementById('blocks-container');
+            if (afterElement && afterElement.parentNode === container) {
+                container.insertBefore(blockDiv, afterElement.nextSibling);
+            } else {
+                container.appendChild(blockDiv);
+            }
+            updateBlockControls();
+
             requestAnimationFrame(() => { autoResize(textarea); renderPreviews(blockDiv); });
             return blockDiv;
         }
 
-        function addBlock() {
-            createBlockEditor();
+        // меняем блок местами с соседним (direction: -1 - вверх, 1 - вниз)
+        function moveBlock(blockDiv, direction) {
+            const sibling = direction < 0 ? blockDiv.previousElementSibling : blockDiv.nextElementSibling;
+            if (!sibling || !sibling.classList.contains('block-edit')) return;
+
+            const container = blockDiv.parentNode;
+            if (direction < 0) {
+                container.insertBefore(blockDiv, sibling);
+            } else {
+                container.insertBefore(sibling, blockDiv);
+            }
+            updateBlockControls();
+        }
+
+        // блокируем стрелки на краях списка
+        function updateBlockControls() {
+            const blocks = document.querySelectorAll('#blocks-container .block-edit');
+            blocks.forEach((blockDiv, index) => {
+                blockDiv.querySelector('.block-up').disabled = index === 0;
+                blockDiv.querySelector('.block-down').disabled = index === blocks.length - 1;
+            });
         }
 
         // форма создания статьи
@@ -661,7 +725,7 @@
 
             document.getElementById('new-art-title').value = '';
             document.getElementById('blocks-container').innerHTML = '';
-            addBlock();
+            createBlockEditor();
         }
 
         // отменяем создание статьи

@@ -87,19 +87,19 @@ func CreateArticle(c *gin.Context) {
 	c.JSON(http.StatusOK, article)
 }
 
-// DeleteArticle - удаление статьи
+// удаление статьи
 func DeleteArticle(c *gin.Context) {
 	id := c.Param("id")
 	
 	var article models.Article
-	// Загружаем статью вместе с блоками
+	// загружаем статью вместе с блоками
 	if err := database.DB.Preload("Blocks").First(&article, id).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Статья не найдена"})
 		return
 	}
 
-	// Ищем все ссылки на картинки в тексте блоков (формат Markdown)
-	// Регулярное выражение ищет ![alt](/static/uploads/...) 
+	// ищем все ссылки на картинки в тексте блоков (формат Markdown)
+	// регулярка ищет ![alt](/static/uploads/...) 
 	re := regexp.MustCompile(`!\[.*?\]\((/static/uploads/[^)]+)\)`)
 	var imagePaths []string
 
