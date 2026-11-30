@@ -17,6 +17,8 @@ RUN apk --no-cache add ca-certificates tzdata
 
 COPY --from=builder /app/main .
 COPY --from=builder /app/templates ./templates
+COPY --from=builder /app/static/css ./static/css
+COPY --from=builder /app/static/js ./static/js
 
 EXPOSE 8080
 
